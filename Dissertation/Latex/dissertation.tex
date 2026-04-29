@@ -1,0 +1,790 @@
+% dissertation.tex
+
+\documentclass[a4paper,11pt]{report}
+
+\usepackage{dissertation}
+\usepackage{amsmath}
+\usepackage{float}
+\usepackage{needspace}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, calc, fit}
+
+\makeatletter
+\def\@makechapterhead#1{%
+  {\parindent \z@ \raggedright \normalfont
+    \ifnum \c@secnumdepth >\m@ne
+      \huge\bfseries \@chapapp\space \thechapter
+      \par\nobreak
+      \vskip 12\p@
+    \fi
+    \interlinepenalty\@M
+    \Huge \bfseries #1\par\nobreak
+    \vskip 20\p@
+  }}
+\def\@makeschapterhead#1{%
+  {\parindent \z@ \raggedright
+    \normalfont
+    \interlinepenalty\@M
+    \Huge \bfseries #1\par\nobreak
+    \vskip 20\p@
+  }}
+\makeatother
+
+\title{A Study on the Impact of Data Augmentation on Feature Representation in Fine-Grained Classification}
+
+\author{Kehan Du\\
+        \\
+        3147897\\
+        \\
+        Dr. Martin Konan}
+
+\date{April 2026}
+
+\wordcount{8879}
+
+\degree{BSc (Hons) Data Science}
+%\degree{Business Computing}
+%\degree{Computing Science}
+%\degree{Software Development with Cyber Security}
+%\degree{Software Engineering}
+
+\begin{document}
+
+\maketitle
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% Abstract %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\intro{Abstract}
+
+Data augmentation methods Cutout and Mixup are widely used in image classification tasks, but their specific effects on the internal feature structure of vehicle fine-grained classification models have not been fully understood. This dissertation takes 49 American car model categories from the Stanford Cars dataset as experimental subjects, uses ResNet-50 as the backbone network, and sets up 7 controlled experiment groups with 3 random seeds each, totaling 21 independent training runs. After training, 2048-dimensional feature vectors are extracted from the global average pooling layer of each model. The feature space structure is quantified through intra-class compactness, inter-class separability, Fisher discriminant ratio and silhouette score, supplemented by PaCMAP dimensionality reduction visualization and PCA variance analysis for cross-validation. The results show that all augmentation settings slightly improve accuracy over the baseline, with Mixup ($\alpha = 0.2$) performing best and reaching an accuracy higher by 1.43\%. Mixup increases intra-class dispersion by about 17\% to 24\% and makes feature dimension distribution more isotropic, while Cutout only produces significant effects under heavy occlusion. Per-class analysis shows that class pairs relying on global shape differences benefit from augmentation, while class pairs relying on local fine details are more likely to be harmed. The net improvement in global accuracy comes from the asymmetry of these two types of class pairs in the dataset. This observation provides empirical basis for selectively using data augmentation in fine-grained classification tasks.
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% Attestation %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\intro{Attestation}
+
+This dissertation is independently completed original work. The definition of plagiarism is understood, and the university’s academic integrity policy has been strictly followed. The following non-original content and tools are involved in this dissertation:
+
+All research results cited in the literature review have been clearly attributed in the text and references. The experiment code is written based on the PyTorch framework, and model training uses ResNet-50 pretrained weights provided by torchvision. The calculation of feature space metrics follows standard definitions from related literature~\cite{luoGsoftmaxImprovingIntraclass2020,rousseeuwSilhouettesGraphicalAid1987}, and the scikit-learn library is used to compute silhouette scores. Dimensionality reduction visualization uses the PaCMAP open-source library.
+
+\bigskip
+
+\textbf{Signature}
+\qquad
+\raisebox{-0.35\height}{\includegraphics[height=1.2cm]{../../../sign.png}}
+\qquad
+\textbf{Date:} 27 April 2026
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% Acknowledgements %%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\intro{Acknowledgements}
+
+Thanks to Dr. Martin Konan for guidance and feedback on topic selection, experiment design and the writing process. Thanks also to the university for support and to the creators of the Stanford Cars dataset, which made the experiments in this study possible.
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% Table of Contents %%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\tableofcontents
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% List of Figures %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\listoffigures
+
+\clearpage
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% List of Tables %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\listoftables
+
+\clearpage
+
+% Lock bibliography numbering to match the citation numbering in 英文文本.md.
+\nocite{weiDeepLearningFineGrained2019,duLightweightCNNsSuperiority2026,heDeepLearningbasedImage2025,hayeeBenchmarkDatasetMethodology2025,heFineR1MakeMultimodal2026,guidottiSurveyMethodsExplaining2018,adebayoSanityChecksSaliency2020,heDeepResidualLearning2015,mullerWhenDoesLabel2020,lukasikDoesLabelSmoothing2020,cubukAutoAugmentLearningAugmentation2019,yunCutMixRegularizationStrategy2019,rahatDataAugmentationImage2024,devriesImprovedRegularizationConvolutional2017,zhangMixupEmpiricalRisk2018,feffermanTestingManifoldHypothesis2013,guoMixUpLocallyLinear2018,vermaManifoldMixupBetter2019,roscaCaseNewNeural2021,liuLearningSmoothNeural2022,fisherPushingBoundariesMixups2024,liUnderstandingImprovingTransfer2024,selvarajuGradCAMVisualExplanations2020,dhoreEnhancingExplainableAI2024,wangUnderstandingContrastiveRepresentation2022,luoGsoftmaxImprovingIntraclass2020,krause3DObjectRepresentations2013,wangUnderstandingHowDimension2021,lecunGradientbasedLearningApplied1998,shortenSurveyImageData2019,dengImageNetLargescaleHierarchical2009,yosinskiHowTransferableAre2014,loshchilovSGDRStochasticGradient2017,vandermaatenVisualizingDataUsing2008,mcinnesUMAPUniformManifold2020,rousseeuwSilhouettesGraphicalAid1987,yStanfordCars2024}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% Introduction %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\chapter{Introduction}
+
+\section{Background and Context}
+
+Many high-precision and high-automation industries now use image classification as an auxiliary tool~\cite{weiDeepLearningFineGrained2019}. Image classification can be divided into coarse-grained classification and fine-grained classification. Coarse-grained classification distinguishes broad categories, while fine-grained classification distinguishes highly similar sub-categories within the same broad category.
+
+This dissertation focuses on fine-grained classification. It has been studied and applied in multiple industries, including part defect detection in industrial production lines~\cite{duLightweightCNNsSuperiority2026}, disease type assessment in medical imaging~\cite{heDeepLearningbasedImage2025}, unmanned cabinets and smart warehousing in retail, and vehicle identification in transportation systems~\cite{hayeeBenchmarkDatasetMethodology2025}. Fine-grained classification is still an active research area, and recent work has started exploring its combination with multimodal large language models~\cite{heFineR1MakeMultimodal2026}. Deploying such systems can improve labour efficiency, reduce fatigue-related human error, and keep data systems more consistent.
+
+Most augmentation studies report results through accuracy. That is not enough for this task. In fine-grained classification, accuracy can improve even when the internal feature structure becomes less compact or less separable.
+
+The core research question of this dissertation is: when Cutout~\cite{devriesImprovedRegularizationConvolutional2017} and Mixup~\cite{zhangMixupEmpiricalRisk2018} are used to train fine-grained classification models, what changes happen to the learned features, and do these changes actually help fine-grained classification?
+
+\section{Scope and Objectives}
+
+Specifically, this dissertation chooses 49 American car model categories from the Stanford Cars dataset~\cite{krause3DObjectRepresentations2013}~\cite{yStanfordCars2024} as the experimental scenario for the fine-grained classification task. For model architecture, The Stanford Cars dataset is suitable for this study because it keeps object type constant while varying model-level visual details, allowing the effect of Cutout and Mixup on subtle inter-class discrimination and feature space separation to be examined without large cross-domain differences. This dissertation uses ResNet~\cite{heDeepResidualLearning2015} as the base experimental framework. In the experiment setup, 7 controlled groups with 3 random seeds each are used, while all other hyperparameters remain the same, so that data augmentation is the only changing variable.
+
+This dissertation examines how Cutout and Mixup change intra-class compactness and inter-class separability, and how these changes affect the model's internal feature structure.
+
+Feature space analysis shows what changed in the feature distribution, but it does not prove causality. The goal here is to describe and quantify the change, not to fully explain the underlying mathematics.
+
+These results can serve as a reference when choosing between Cutout and Mixup in future fine-grained classification tasks based on ResNet.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.6cm and 0.5cm,
+    every node/.style={font=\footnotesize},
+    box/.style={
+        rectangle, rounded corners=4pt,
+        draw=black!60, fill=blue!10,
+        text width=2.2cm, align=center,
+        minimum height=0.75cm,
+        inner sep=4pt
+    },
+    arr/.style={-{Stealth[length=3mm]}, thick, draw=black!70}
+]
+
+\node[box] (rq)  {Research\\Question};
+\node[box, right=of rq]  (ed)  {Experiment\\Design\\{\scriptsize 7 groups $\times$ 3 seeds}\\{\scriptsize = 21 runs}};
+\node[box, right=of ed]  (fe)  {Feature\\Extraction\\{\scriptsize 2048-dim GAP}};
+\node[box, right=of fe]  (mm)  {Multi-metric\\Analysis\\{\scriptsize ICC, ICS,}\\{\scriptsize FDR, Silhouette}};
+\node[box, right=of mm]  (cv)  {Cross-validation\\{\scriptsize PaCMAP + PCA}};
+\node[box, right=of cv]  (pc)  {Per-class\\Analysis};
+\node[box, right=of pc]  (kf)  {Key\\Findings};
+
+\draw[arr] (rq) -- (ed);
+\draw[arr] (ed) -- (fe);
+\draw[arr] (fe) -- (mm);
+\draw[arr] (mm) -- (cv);
+\draw[arr] (cv) -- (pc);
+\draw[arr] (pc) -- (kf);
+
+\end{tikzpicture}%
+}
+\caption{Research framework overview}
+\label{fig:research-framework}
+\end{figure}
+
+\section{Achievements}
+
+The main contributions of this dissertation are as follows. First, 7 controlled groups and 21 independent training runs are used to quantify the effects of Cutout and Mixup at multiple intensity levels on fine-grained feature space structure. Second, a paradox is identified where global feature space discriminability metrics worsen but classification accuracy still improves. For example, under Mixup ($\alpha = 0.2$), accuracy is higher by 1.43\% than the baseline, while FDR still drops. Per-class analysis then shows that class pairs relying on global shape differences benefit from augmentation, while class pairs relying on local fine details are harmed. Third, PCA variance analysis shows that Mixup makes the feature dimension distribution more isotropic, with the first principal component variance dropping from about 7\% to about 4\%.
+
+\section{Overview of Dissertation}
+
+The remaining chapters are arranged as follows. Chapter 2 reviews the black-box nature and interpretability needs of deep learning, discusses the theoretical basis of data augmentation, and analyzes the smoothness versus sensitivity tradeoff in fine-grained classification. Chapter 3 introduces the experimental methods, dataset selection, metric definitions, statistical verification methods, and experiment results. Chapter 4 provides a critical evaluation of the methods and results, discusses limitations and future work, and reflects on the project process.
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% State-of-The-Art %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\chapter{State of The Art}
+
+\section{The Black-box Nature of Deep Learning and the Need for Interpretability}
+
+When people solve fine-grained problems, they commonly use deep learning methods in machine learning, especially convolutional neural networks (CNN)~\cite{lecunGradientbasedLearningApplied1998}. But deep learning models are usually seen as a black box~\cite{guidottiSurveyMethodsExplaining2018}, and it is often difficult to explain why they recognise accurately. 
+
+The so-called black box means that the input and output are clear, but the middle process is still hard to interpret~\cite{adebayoSanityChecksSaliency2020}.This matters for this dissertation because accuracy alone cannot show how augmentation changes the model's internal representation.
+
+\section{Variable Control in Deep Learning and Data Augmentation}
+
+Model performance can only be indirectly adjusted by controlling variables that humans can intervene on. These variables can be roughly divided into three dimensions.
+
+The first is controlling model architecture. Advanced model structures can change how information flows through the neural network, thus improving model capability. For example, the residual network introduced by ResNet~\cite{heDeepResidualLearning2015}, through cross-layer forward skip connections, alleviates the gradient vanishing problem in deep network training to some extent, thus improving model capability.
+
+The second is controlling output. For example, researchers usually assign a clear, expected one-hot encoding~\cite{mullerWhenDoesLabel2020} for each input sample in advance. But sometimes, the model overfits to a fixed input-output mapping. Performance can be improved by not fixing the result, which is label smoothing~\cite{lukasikDoesLabelSmoothing2020}. This way, the model may have greater tolerance, will not learn those meaningless noise points, and will not develop overly strong confidence for a certain category because of some accidental details.
+
+The last dimension is controlling input, which is also the core exploration area of this research. This dissertation controls the model's input through data augmentation~\cite{shortenSurveyImageData2019}. The idea of data augmentation is: besides continuing to improve model architecture, applying appropriate transformations to original input images can also improve model performance. The underlying logic is that models tend to over-learn those fixed and simple detail features in images. Data augmentation forces the model to learn features from more dimensions by introducing variations in the images.
+
+Currently, data augmentation methods are still evolving rapidly, for example AutoAugment for automatic augmentation search~\cite{cubukAutoAugmentLearningAugmentation2019}, CutMix for synthetic features~\cite{yunCutMixRegularizationStrategy2019}, and generative diffusion data~\cite{rahatDataAugmentationImage2024}. This dissertation focuses on Cutout~\cite{devriesImprovedRegularizationConvolutional2017} and Mixup~\cite{zhangMixupEmpiricalRisk2018} because they represent the two basic paradigms of information occlusion and inter-class interpolation. Cutout removes a small part of the image and pushes the model to use more than one local clue. Mixup blends two images and their labels, which encourages smoother decision boundaries.
+
+\section{The Paradox of Data Augmentation in Fine-grained Classification}
+
+However, in fine-grained classification problems, does data augmentation really always bring improvement? To answer this question, it is necessary to first understand why data augmentation works in theory. There is a manifold hypothesis in deep learning~\cite{feffermanTestingManifoldHypothesis2013}. This hypothesis holds that there exists an extremely large high-dimensional space, and this high-dimensional space contains all possibly existing image data, with real-world image data existing within this extremely large high-dimensional space. It is just that those meaningful data that conform to natural laws are often only distributed near a few curved low-dimensional structures, which are low-dimensional manifolds. From this perspective, the work of neural networks can be understood as: trying to fit these manifolds in the high-dimensional space, and gradually untangling the originally intertwined manifolds to make them more linearly separable, thus completing reasoning and prediction~\cite{guoMixUpLocallyLinear2018}. Through data augmentation, the model is expected to see more diverse samples of the same class through image variations, and gradually understand which variations do not affect the core classification result~\cite{vermaManifoldMixupBetter2019}.
+
+The enhancement effect of data augmentation on models can be understood through the concept of Lipschitz continuity~\cite{roscaCaseNewNeural2021}. By introducing moderate perturbation on the input side, the intended effect is to train the model so that when the input changes slightly, the output does not fluctuate dramatically, making the model behave more smoothly and stably near the data manifold~\cite{liuLearningSmoothNeural2022}. For coarse-grained classification, such as distinguishing dogs from tables, since the differences between categories are huge, the model can usually be more confident about becoming smooth, because there is usually enough margin between different categories.
+
+But for fine-grained classification, the situation is much more complex. Under the influence of various noise, the same category is often quite dispersed in the feature space, with large intra-class variance. In comparison, the shape differences between different sub-categories are usually very subtle, which makes distinguishing between categories inherently more difficult. Therefore, in fine-grained classification, the Lipschitz property shows a two-sided nature: too much smoothing will erase key details needed for distinguishing fine differences, while insufficient smoothing will cause the model to be overly sensitive to noise. That is to say, data augmentation usually improves model smoothness and stability by increasing input perturbation, but fine-grained classification tasks also require the model to maintain sufficient sensitivity to these subtle differences, and the model must find a balance point between stability and sensitivity.
+
+Therefore, when Cutout and Mixup are used in fine-grained classification tasks, they may affect the model in two opposite ways. They may erase local details that are needed for distinction, but they may also help the model learn more stable features.
+
+This is the core problem stated in Section 1.1.
+
+Recent research, such as the 2024 study exploring the relationship between Mixup and Neural Collapse~\cite{fisherPushingBoundariesMixups2024}, also shows that the impact of data augmentation on feature space structure is still an active and not yet fully understood problem~\cite{liUnderstandingImprovingTransfer2024}.
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% Technical Chapters %%%%%%%%%%%%%%%%%%%%%%%%%
+
+\chapter{Technical Chapters}
+
+\section{Experimental Methods and Feature Space Metrics}
+
+To answer the research question of this dissertation, the involvement of explainable AI is needed. Among currently common explainable AI tools, gradient-based local attribution methods hold an important position, among which the more representative one is Gradient-weighted Class Activation Mapping (Grad-CAM)~\cite{selvarajuGradCAMVisualExplanations2020} and discussions on using hybrid methods to improve interpretability~\cite{dhoreEnhancingExplainableAI2024}.
+
+However, local attribution methods like Grad-CAM still have some drawbacks when evaluating the deeper mechanisms of data augmentation. Grad-CAM is essentially a local explanation tool, it can only explain the activation response a model produces when facing a single input sample. But the fundamental purpose of data augmentation is to macroscopically change the model's ability to handle the entire data distribution. Grad-CAM cannot provide information about the global feature structure like distances between categories and how samples within the same category are distributed, so it cannot answer the more macroscopic question of why the model's overall representation structure changed.
+
+Therefore, analyzing how data augmentation affects the model's overall internal representation structure requires a method that can reflect the global representation distribution. Feature space analysis is exactly such a method. A study in contrastive learning used alignment and uniformity metrics to show that feature-space geometry is closely related to downstream performance~\cite{wangUnderstandingContrastiveRepresentation2022}. This provides direct support for using feature space analysis here.
+
+The so-called feature space is: a trained model, before making the final decision, first converts each image into a high-dimensional vector. Each dimension in this high-dimensional vector can be understood as a certain feature the model has learned. Further, if feature vectors corresponding to all images in the test set are extracted and put in the same high-dimensional space, then this space can be understood as the feature space formed by this model when facing the entire test set.
+
+Therefore, observing the structure of the feature space can make up for the limitations of local methods like Grad-CAM to some extent, no longer only focusing on the model's visual focus on a single image, but analyzing how the model understands the entire test set from the perspective of high-dimensional geometric structure. From this, the macroscopic impact of data augmentation on the model's internal representations can also be observed.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.55cm and 0.45cm,
+    every node/.style={font=\footnotesize},
+    box/.style={
+        rectangle, rounded corners=4pt,
+        draw=black!60, fill=blue!10,
+        text width=2.0cm, align=center,
+        minimum height=0.75cm,
+        inner sep=4pt
+    },
+    branchbox/.style={
+        rectangle, rounded corners=4pt,
+        draw=black!50, fill=blue!6,
+        text width=2.1cm, align=center,
+        minimum height=0.68cm,
+        inner sep=3pt
+    },
+    arr/.style={-{Stealth[length=3mm]}, thick, draw=black!70}
+]
+
+\node[box] (sc)   {Stanford Cars\\{\scriptsize 49 classes}};
+\node[box, right=1.8cm of sc] (aug)  {Augmentation};
+
+\node[branchbox, above right=0.5cm and 0.3cm of aug] (b1) {Baseline};
+\node[branchbox, right=0.3cm of aug]                  (b2) {Cutout\\{\scriptsize $\times$3 levels}};
+\node[branchbox, below right=0.5cm and 0.3cm of aug]  (b3) {Mixup\\{\scriptsize $\times$3 levels}};
+
+\coordinate (merge) at ($(b2.east) + (1.0cm, 0)$);
+
+\node[box]  (rn)  at ($(merge) + (1.5cm, 0)$)  {ResNet-50\\Training\\{\scriptsize $\times$3 seeds}};
+\node[box, right=0.5cm of rn]  (gap) {GAP\\Layer};
+\node[box, right=0.5cm of gap] (ft)  {2048-dim\\Features};
+\node[box, right=0.5cm of ft]  (mc)  {Metrics\\Computation};
+\node[box, right=0.5cm of mc]  (st)  {Statistical\\Tests\\{\scriptsize Kruskal-Wallis}\\{\scriptsize + Dunn's}};
+
+\draw[arr] (sc) -- (aug);
+\draw[arr] (aug.north east) -- (b1.west);
+\draw[arr] (aug.east)       -- (b2.west);
+\draw[arr] (aug.south east) -- (b3.west);
+
+\draw[arr] (b1.east) -| (merge) -- (rn.west);
+\draw[arr] (b2.east) -- (merge);
+\draw[arr] (b3.east) -| (merge);
+
+\draw[arr] (rn)  -- (gap);
+\draw[arr] (gap) -- (ft);
+\draw[arr] (ft)  -- (mc);
+\draw[arr] (mc)  -- (st);
+
+\end{tikzpicture}%
+}
+\caption{Experiment pipeline overview}
+\label{fig:experiment-pipeline}
+\end{figure}
+
+When evaluating feature space structure, this dissertation mainly focuses on two dimensions: intra-class compactness and inter-class separability~\cite{luoGsoftmaxImprovingIntraclass2020}. Intra-class compactness refers to whether samples of the same category are close together in the feature space, whether they cluster together. The smaller this value, the tighter the same-class samples hold together, which also means the model is more likely to have extracted relatively stable discriminative information for that category, and weakened the influence of noise factors like lighting, angle and occlusion. Inter-class separability indicates whether different categories are sufficiently separated in the feature space. The larger this value, the wider the decision margin the model keeps between different categories, thus reducing the risk of misclassifying samples at category boundaries.
+
+\section{Dataset Selection and Analysis}
+
+This dissertation chooses the Stanford Cars dataset~\cite{krause3DObjectRepresentations2013} as the experimental data source. This dataset was released by Stanford University in 2013, containing 196 vehicle model categories covering various brands, body types and production years, and is one of the widely used standard benchmarks in the fine-grained image classification field.
+
+However, using all 196 categories in the actual experiment is not suitable, for two reasons. First, too many categories will increase the complexity of analysis, making it difficult to clearly explain the experiment results class by class in the dissertation. Second, all 196 categories include car models from European, Japanese, Korean and American brands, and the visual style differences between different brand groups are large.
+
+Therefore, this dissertation selects three American brands from the Stanford Cars dataset, Chevrolet, Dodge and Ford, totaling 49 sub-categories with about 2056 training images. The reasons are as follows. First, American brands are relatively similar in body design style, with smaller inter-class visual differences within the same brand group. Second, 49 categories are enough to produce meaningful statistical results, yet not too many to analyze class by class. Third, these three brands contain both global shape differences and local detail differences. As shown in Figure~\ref{fig:dataset-example-classes}, some class pairs differ mainly in body form, while others differ only in small details such as cabin layout, lamp groups, or rear markings. These highly similar class pairs are suitable for testing the impact of data augmentation on fine-grained discrimination.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{../../实验/figures/dataset_example_classes.png}
+\caption{Different vehicle model comparison.~\cite{yStanfordCars2024}}
+\label{fig:dataset-example-classes}
+\end{figure}
+
+In terms of data balance, as shown in Figure~\ref{fig:sample-distribution}, the 49 categories after filtering are relatively evenly distributed in sample count, with each category having roughly 30 to 50 training samples, without serious class imbalance problems. This point is relatively important for the fairness of computing intra-class compactness later. If certain categories have extremely few samples, their ICC calculations might have large random fluctuations due to insufficient sample size.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{../../实验/figures/train_sample_distribution.png}
+\caption{Sample distribution across the 49 selected categories.}
+\label{fig:sample-distribution}
+\end{figure}
+
+\section{Experiment Grouping and Control Variables}
+
+\subsection{Experiment Grouping}
+
+This experiment uses a controlled experiment design, with data augmentation method as the only independent variable. A total of 7 experiment groups are designed, divided into three major groups.
+
+The first major group is the Baseline group, which only keeps the standard image preprocessing pipeline (random crop, random horizontal flip and ImageNet~\cite{dengImageNetLargescaleHierarchical2009} normalization). This group serves as a reference baseline.
+
+The second major group is the Cutout group, with three different occlusion intensity levels. The core operation of Cutout is placing a square occlusion region randomly on the training image and setting all pixels within that region to zero. The three levels are: light occlusion, with occlusion region side length of 32 pixels, covering about 2\% of the $224 \times 224$ input image area. Medium occlusion, with occlusion region side length of 56 pixels, covering about 6\% of the image area. Heavy occlusion, with occlusion region side length of 112 pixels, covering about 25\% of the image area. The purpose of setting three levels is to observe whether there are particular trends between occlusion intensity and feature space metrics.
+
+The third major group is the Mixup group, also with three different mixing intensity levels. The core operation of Mixup is blending two images at pixel level according to a random ratio $\lambda$ within each training batch, and blending their labels according to the same ratio. The value of $\lambda$ is sampled from a $\mathrm{Beta}(\alpha, \alpha)$ distribution, where $\alpha$ is the hyperparameter controlling mixing intensity. The smaller $\alpha$ is, the more concentrated $\lambda$ is near 1, and the lighter the mixing. The larger $\alpha$ is, the more uniform the distribution of $\lambda$, and the stronger the mixing. This dissertation sets three levels: $\alpha = 0.1$ (light mixing, $\lambda$ is mostly close to 1, nearly original image), $\alpha = 0.2$ (medium mixing, which is also the default value recommended in the original Mixup study~\cite{zhangMixupEmpiricalRisk2018}), $\alpha = 0.4$ (heavy mixing, $\lambda$ distribution is relatively uniform, and the mixed images already look obviously distorted to human eyes). The logic for choosing these three $\alpha$ values is the same as Cutout: covering a gradient range from almost no mixing to obvious mixing, to observe the trend of mixing intensity's effect on feature space.
+
+Each experiment group is trained once with each of three different random seeds (42, 123, 456), totaling 21 training runs. The reason for using multiple random seeds is that the result of a single training may have random fluctuations. By taking the mean and standard deviation of three repetitions, the influence of random experimental noise can be reduced to some extent.
+
+\subsection{Control Variables}
+
+To ensure the comparability of experiment results, all the following parameters remain exactly the same across all 7 experiment groups.
+
+In terms of model architecture, this dissertation uses ResNet-50~\cite{heDeepResidualLearning2015} as the backbone network for feature extraction, loading ImageNet pretrained weights for fine-tuning. The reason for using ImageNet pretrained weights is that the filtered training data used in this dissertation is only about 2000 images, and training from scratch would very likely lead to underfitting, while pretraining + fine-tuning~\cite{yosinskiHowTransferableAre2014} is the standard approach with limited data. The last layer of the model is replaced with a new fully connected layer of dimension 49.
+
+In terms of optimizer, SGD with momentum of 0.9 and weight decay of $1 \times 10^{-4}$ is used. The initial learning rate is set to 0.01, using cosine annealing~\cite{loshchilovSGDRStochasticGradient2017} learning rate schedule. Adam and other adaptive optimizers are not used, because the focus here is augmentation, not optimizer differences. The initial learning rate is set to 0.01 instead of 0.1 because pretrained weights are used, and a too large learning rate would damage the pretrained feature representations.
+
+Training epochs are fixed at 100, without using early stopping. Otherwise, different groups might stop at different times, and the comparison would no longer isolate augmentation alone.
+
+Batch size is set to 32. Input image resolution is $224 \times 224$, which is the standard input size for ResNet. All experiment groups have the same base preprocessing pipeline, and the augmentation operations of Cutout and Mixup groups are added on top of the base preprocessing.
+
+\section{Feature Extraction and Metric Definitions}
+
+\subsection{Feature Extraction Process}
+
+After model training is complete, feature vectors are extracted from each model. For all test set images belonging to the selected 49 categories, forward propagation is performed one by one, and the output of the ResNet-50 global average pooling layer (avgpool) is extracted.
+
+After extracting the feature vectors, L2 normalization is also applied. This removes the effect of vector magnitude and keeps later distance calculations comparable.
+
+\subsection{Definition of Intra-class Compactness (ICC)}
+
+ICC is important because it shows whether same-class samples stay concentrated after augmentation. The calculation of intra-class compactness has two steps. First, for each category $c$, compute the mean vector $\mu_c$ of all feature vectors in that category:
+
+\begin{equation}
+\mu_c = \left( \frac{1}{N_c} \right) \times \sum f_i,
+\end{equation}
+
+where $f_i$ is the feature vector of the $i$-th sample in category $c$, $N_c$ is the total number of samples in that category.
+
+Then, compute the mean of squared Euclidean distances from each sample in that category to the class center:
+
+\begin{equation}
+\mathrm{ICC}_c = \left( \frac{1}{N_c} \right) \times \sum \left\|f_i - \mu_c\right\|^2
+\end{equation}
+
+Finally, average the $\mathrm{ICC}_c$ of all 49 categories to get the global intra-class compactness:
+
+\begin{equation}
+\mathrm{ICC} = \left( \frac{1}{C} \right) \times \sum \mathrm{ICC}_c,
+\end{equation}
+
+where $C = 49$.
+
+The smaller the ICC, the more concentrated the same-class sample feature vectors are in the space.
+
+\subsection{Definition of Inter-class Separability (ICS)}
+
+ICS is important because it shows whether different classes still keep enough distance after augmentation. It is computed as the average pairwise distance between all class centers. Specifically, for any two different categories $i$ and $j$, compute the squared Euclidean distance between their class centers $\left\|\mu_i - \mu_j\right\|^2$, then take the average over all $C(C - 1)/2$ category pairs:
+
+\begin{equation}
+\mathrm{ICS} = \left( \frac{2}{C \times (C - 1)} \right) \times \sum_{i < j} \left\|\mu_i - \mu_j\right\|^2
+\end{equation}
+
+The larger the ICS, the further apart the feature centers of different categories are pulled in the space.
+
+\subsection{Auxiliary Metrics}
+
+Besides ICC and ICS as the two core metrics, this dissertation also computes the following auxiliary metrics for cross-validation.
+
+The first auxiliary metric is Top-1 classification accuracy. Accuracy is not the main focus here, but it provides a basic check and helps compare classification performance with ICC and ICS.
+
+The second auxiliary metric is Fisher Discriminant Ratio, defined as $\mathrm{FDR} = \mathrm{ICS} / \mathrm{ICC}$. It combines inter-class separability and intra-class compactness into one global metric.
+
+The third auxiliary metric is Silhouette Score~\cite{rousseeuwSilhouettesGraphicalAid1987}, computed directly using the scikit-learn library. It measures the difference between each sample's similarity to same-class samples and its similarity to nearest different-class samples, with values ranging from $-1$ to 1. If FDR and silhouette score point in different directions, the overall feature distribution may have changed in a more complex way.
+
+\section{Statistical Verification Methods}
+
+Since each experiment group has only 3 repetitions and the sample size is small, extra attention to statistical rigor is needed. This dissertation adopts the following three-layer statistical verification scheme.
+
+The first layer is descriptive statistics. For the ICC, ICS, FDR and accuracy of each experiment group, report the mean and standard deviation of three repetitions respectively.
+
+The second layer is hypothesis testing. Independent $t$-test is used to compare each Cutout or Mixup experiment group separately with the Baseline group. The null hypothesis is that the augmentation method has no effect on the corresponding metric, with significance level set at $\alpha = 0.05$. When $p < 0.05$, the null hypothesis is rejected, and the difference is considered statistically significant.
+
+The third layer is effect size. Cohen's $d$ is used to quantify the actual magnitude of the difference between Baseline and each experiment group. Cohen's $d$ is calculated as the difference between two group means divided by the pooled standard deviation.
+
+$|d| < 0.2$ is a negligible effect, $0.2 \leq |d| < 0.5$ is a small effect, $0.5 \leq |d| < 0.8$ is a medium effect, $|d| \geq 0.8$ is a large effect.
+
+If the $p$-value from $t$-test and Cohen's $d$ show a paradox, it may still indicate that data augmentation produced substantial impact on the feature space, just that the effect was not detected by hypothesis testing due to insufficient sample size.
+
+\section{Experiment Results and Analysis}
+
+\subsection{Global Metric Summary}
+
+At the global level, all augmentation settings have accuracy equal to or higher than Baseline, but most of them do not improve the global feature space metrics at the same time. The clearest case is Mixup ($\alpha = 0.2$), whose accuracy reaches 90.91\%, higher by 1.43\% than Baseline, while FDR drops from 1.6831 to 1.4104. \Needspace{16\baselineskip} Table~\ref{tab:global-metric-summary} summarizes the five metrics of all 7 experiment groups (mean $\pm$ standard deviation, 3 repetitions).
+
+\begin{table}[H]
+\centering
+\caption{Global metric summary of all 7 experiment groups (mean $\pm$ standard deviation, 3 repetitions).}
+\label{tab:global-metric-summary}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccc}
+\hline
+Experiment Group & Accuracy (\%) $\uparrow$ & ICC $\downarrow$ & ICS $\uparrow$ & FDR $\uparrow$ & Silhouette $\uparrow$ \\
+\hline
+Baseline & $89.63 \pm 0.19$ & $0.3893 \pm 0.0017$ & $0.6552 \pm 0.0069$ & $1.6831 \pm 0.0241$ & $0.1270 \pm 0.0019$ \\
+Cutout-32 & $89.78 \pm 0.12$ & $0.3863 \pm 0.0011$ & $0.6599 \pm 0.0056$ & $1.7085 \pm 0.0170$ & $0.1271 \pm 0.0015$ \\
+Cutout-56 & $89.83 \pm 0.37$ & $0.3911 \pm 0.0007$ & $0.6541 \pm 0.0037$ & $1.6724 \pm 0.0068$ & $0.1246 \pm 0.0019$ \\
+Cutout-112 & $89.99 \pm 0.19$ & $0.3966 \pm 0.0013$ & $0.6323 \pm 0.0016$ & $1.5941 \pm 0.0093$ & $0.1167 \pm 0.0008$ \\
+Mixup ($\alpha=0.1$) & $90.45 \pm 0.21$ & $0.4562 \pm 0.0135$ & $0.6166 \pm 0.0133$ & $1.3534 \pm 0.0676$ & $0.1234 \pm 0.0040$ \\
+Mixup ($\alpha=0.2$) & $90.91 \pm 0.26$ & $0.4569 \pm 0.0044$ & $0.6443 \pm 0.0129$ & $1.4104 \pm 0.0419$ & $0.1317 \pm 0.0028$ \\
+Mixup ($\alpha=0.4$) & $90.81 \pm 0.33$ & $0.4846 \pm 0.0042$ & $0.6439 \pm 0.0068$ & $1.3289 \pm 0.0241$ & $0.1314 \pm 0.0026$ \\
+\hline
+\end{tabular}%
+}
+\end{table}
+
+Table~\ref{tab:global-metric-summary} is visualized as Figure~\ref{fig:global-metric-visualization}. It can be seen that all groups have higher accuracy than Baseline, with Mixup showing more significant improvement. But in feature space metrics, except for a slight increase in Cutout-32's FDR, the FDR of all other groups is lower than Baseline. This means the improvement in classification accuracy is not accompanied by an improvement in global discriminative structure.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{../../实验/figures/metrics_delta_from_baseline.png}
+\caption{Visualization of the global metrics in Table~\ref{tab:global-metric-summary} across all 7 experiment groups.}
+\label{fig:global-metric-visualization}
+\end{figure}
+
+This raises a paradox: data augmentation improves classification accuracy while actually worsening the discriminative structure of the feature space at the global level.
+
+The results show that the silhouette score also has a paradox at Mixup-0.2: silhouette score improves but FDR significantly worsens, which was discussed in Section 3.4.4 above.
+
+The following sections will try to analyze the reasons for these two paradoxes.
+
+\subsection{Impact of Cutout on Feature Space}
+
+Cutout has very limited impact under light and medium occlusion, and only shows clear influence on the feature space under heavy occlusion. \Needspace{16\baselineskip} Table~\ref{tab:cutout-baseline-stats} gives the statistical test results between Cutout and Baseline.
+
+\begin{table}[H]
+\centering
+\caption{Statistical test results between Cutout and Baseline.}
+\label{tab:cutout-baseline-stats}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccc}
+\hline
+Comparison & Metric & $t$-statistic & $p$-value & Cohen's $d$ & Significant? \\
+\hline
+Cutout-32 vs Baseline & ICC & 2.15 & 0.098 & 1.76 & No \\
+Cutout-32 vs Baseline & ICS & -0.76 & 0.490 & -0.62 & No \\
+Cutout-32 vs Baseline & FDR & -1.22 & 0.291 & -0.99 & No \\
+Cutout-56 vs Baseline & ICC & -1.44 & 0.224 & -1.17 & No \\
+Cutout-56 vs Baseline & ICS & 0.19 & 0.862 & 0.15 & No \\
+Cutout-56 vs Baseline & FDR & 0.60 & 0.579 & 0.49 & No \\
+Cutout-112 vs Baseline & ICC & -4.86 & 0.008 & -3.97 & Yes \\
+Cutout-112 vs Baseline & ICS & 4.59 & 0.010 & 3.75 & Yes \\
+Cutout-112 vs Baseline & FDR & 4.88 & 0.008 & 3.98 & Yes \\
+Cutout-112 vs Baseline & Silhouette & 7.15 & 0.002 & 5.84 & Yes \\
+\hline
+\end{tabular}%
+}
+\end{table}
+
+The changes in all metrics for Cutout-32 and Cutout-56 do not exceed 1\%, and none reach statistical significance.
+
+When the occlusion area rises to 25\% (Cutout-112), all four feature space metrics change significantly: ICC increases by 1.89\% ($p = 0.008$), ICS decreases by 3.50\% ($p = 0.010$), FDR decreases by 5.29\% ($p = 0.008$), silhouette score decreases by 8.13\% ($p = 0.002$).
+
+This shows that under heavy occlusion, Cutout does change the model's internal representation, and the direction of change is negative at the global metric level. But it is worth noting that the classification accuracy of Cutout-112 is still 0.41\% higher than Baseline. This means heavy Cutout harms feature space structure, but does not reduce final classification performance in this experiment.
+
+\subsection{Impact of Mixup on Feature Space}
+
+Compared with Cutout, Mixup has a much stronger impact on the feature space, and this impact is mainly reflected in the intra-class structure. \Needspace{16\baselineskip} Table~\ref{tab:mixup-baseline-stats} gives the statistical test results of three levels of Mixup versus Baseline.
+
+\begin{table}[H]
+\centering
+\caption{Statistical test results of three levels of Mixup versus Baseline.}
+\label{tab:mixup-baseline-stats}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcccc}
+\hline
+Comparison & Metric & $t$-statistic & $p$-value & Cohen's $d$ & Significant? \\
+\hline
+Mixup ($\alpha=0.1$) vs Baseline & ICC & -6.98 & 0.002 & -5.70 & Yes \\
+Mixup ($\alpha=0.1$) vs Baseline & ICS & 3.65 & 0.022 & 2.98 & Yes \\
+Mixup ($\alpha=0.1$) vs Baseline & FDR & 6.50 & 0.003 & 5.30 & Yes \\
+Mixup ($\alpha=0.2$) vs Baseline & ICC & -20.13 & 0.00004 & -16.43 & Yes \\
+Mixup ($\alpha=0.2$) vs Baseline & ICS & 1.05 & 0.351 & 0.86 & No \\
+Mixup ($\alpha=0.2$) vs Baseline & FDR & 7.98 & 0.001 & 6.52 & Yes \\
+Mixup ($\alpha=0.4$) vs Baseline & ICC & -29.94 & 0.000007 & -24.44 & Yes \\
+Mixup ($\alpha=0.4$) vs Baseline & ICS & 1.66 & 0.172 & 1.36 & No \\
+Mixup ($\alpha=0.4$) vs Baseline & FDR & 14.72 & 0.0001 & 12.02 & Yes \\
+\hline
+\end{tabular}%
+}
+\end{table}
+
+The impact of Mixup on the feature space is much larger than Cutout. The ICC of the three groups increased by 17.19\%, 17.38\% and 24.48\% respectively, all highly significant (highest $p$ is only 0.002), and the effect sizes are extremely large. The increase in ICC is monotonically rising with $\alpha$ (0.456 $\rightarrow$ 0.457 $\rightarrow$ 0.485), the stronger the mixing, the more dispersed the same-class samples are in the feature space.
+
+On the ICS side, only $\alpha = 0.1$ significantly decreased by 5.89\% ($p = 0.022$), while the decrease for $\alpha = 0.2$ and $\alpha = 0.4$ is less than 2\%, both not reaching significance. That is to say, Mixup mainly affects the intra-class dimension, with limited compression on inter-class distance. FDR drops significantly in all Mixup groups (-16\% to -21\%), essentially the dilution effect of the large ICC increase on the ratio.
+
+On the accuracy side, all three Mixup groups are significantly better than Baseline ($p < 0.02$), with $\alpha = 0.2$ reaching 90.91\%, higher by 1.43\% than Baseline.
+
+From this, a contradiction appears: Mixup and Cutout worsen global feature space metrics, but classification performance actually gets better or does not drop. This suggests that FDR alone cannot fully represent classification performance, and that the global metrics may be masking different effects across different categories. This requires per-class analysis to answer.
+
+\subsection{Dimensionality Reduction Visualization Analysis}
+
+Before going into per-class analysis, the full picture of the feature space is first observed through dimensionality reduction visualization. High-dimensional feature vectors cannot be directly displayed, and require dimensionality reduction algorithms to project them onto a 2D plane. A comparative study~\cite{wangUnderstandingHowDimension2021} systematically compared t-SNE, UMAP, TriMap and PaCMAP in local and global structure preservation. It found that t-SNE~\cite{vandermaatenVisualizingDataUsing2008} and UMAP~\cite{mcinnesUMAPUniformManifold2020} are good at preserving local neighbourhoods, but the relative positions between clusters are often unreliable. PaCMAP can preserve local cluster structure while still reflecting global topological relationships more clearly.
+
+For the analysis goal of this dissertation, both intra-class compactness and inter-class distance need to be observed, so PaCMAP is used as the dimensionality reduction visualization tool.
+
+Figure~\ref{fig:global-pacmap} shows the global feature space PaCMAP projections of the Baseline, Cutout-112 and Mixup ($\alpha = 0.2$) models, with 49 categories colored by body type. The figure shows that the boundaries of each class in Baseline are still relatively clear, but in Cutout and Mixup, multiple classes show a significantly more overlapping trend, which confirms the worsening of feature space structure seen in the quantitative analysis.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.82\textheight,keepaspectratio]{../../实验/figures/pacmap_global_comparison.png}
+\caption{Global PaCMAP figure.}
+\label{fig:global-pacmap}
+\end{figure}
+
+\clearpage
+\subsection{Per-class Accuracy and Confusion Analysis}
+
+This subsection attempts to reveal the specific sources and reasons of the paradoxical improvement through per-class analysis.
+
+Figure~\ref{fig:per-class-waterfall} shows the accuracy changes of all 49 categories under Mixup ($\alpha = 0.2$) and Cutout-56 in waterfall chart form (sorted by Mixup effect). The figure clearly shows that most categories benefit from Mixup (green bars), with only a few categories harmed (red bars), and the harmed categories are concentrated on a few specific classes.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{../../实验/figures/per_class_accuracy_waterfall.png}
+\caption{Per-class waterfall chart.}
+\label{fig:per-class-waterfall}
+\end{figure}
+
+\Needspace{14\baselineskip}
+Table~\ref{tab:mixup-representative-categories} lists the representative categories with the largest changes under Mixup ($\alpha = 0.2$).
+
+\begin{table}[H]
+\centering
+\caption{Representative categories with the largest changes under Mixup ($\alpha = 0.2$).}
+\label{tab:mixup-representative-categories}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccc}
+\hline
+Category & Baseline & Mixup 0.2 & $\Delta$ \\
+\hline
+Chevrolet Corvette Convertible 2012 & 79.5\% & 91.5\% & +12.0 \\
+Dodge Ram Pickup 3500 Quad Cab 2009 & 82.6\% & 91.7\% & +9.1 \\
+Dodge Charger Sedan 2012 & 91.9\% & 100.0\% & +8.1 \\
+Dodge Charger SRT-8 2009 & 84.9\% & 91.3\% & +6.3 \\
+Dodge Caliber Wagon 2007 & 85.7\% & 79.4\% & -6.3 \\
+Chevrolet Express Van 2007 & 69.5\% & 64.8\% & -4.8 \\
+Chevrolet Silverado 1500 Hybrid Crew Cab 2012 & 79.2\% & 75.0\% & -4.2 \\
+\hline
+\end{tabular}%
+}
+\end{table}
+
+Figure~\ref{fig:confusion-change-heatmap} shows in heatmap form the confusion changes of the ten most confused category pairs in Baseline under three augmentation methods. Red means confusion worsens, green means confusion alleviates. The heatmap shows that the upper half (Express Cargo vs Express Van, Caliber 2012 vs 2007, Silverado Hybrid vs Extended) is mainly red, while the lower half (Charger Sedan vs SRT-8, Ram 3500 Crew vs Quad, Silverado Ext vs Regular) is mainly green.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.5\textheight,keepaspectratio]{../../实验/figures/confusion_changes_heatmap.png}
+\caption{Confusion change heatmap.}
+\label{fig:confusion-change-heatmap}
+\end{figure}
+
+In the real photos in Figure~\ref{fig:vehicle-comparison-examples}, among the benefiting class pairs, Corvette Convertible is a convertible and ZR1 is a hardtop coupe, and their overall silhouettes are completely different. The wide body and lower stance of Charger SRT-8 make it obviously different from the regular Charger Sedan in overall shape. A possible reason is that these differences are spread across multiple areas of the image, and are not easily destroyed by a single occlusion or mixing.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{../../实验/figures/vehicle_comparison_examples.png}
+\caption{Real photos used for vehicle comparison examples.~\cite{yStanfordCars2024}}
+\label{fig:vehicle-comparison-examples}
+\end{figure}
+
+But the harmed class pairs are different. Express Cargo Van and Express Van are almost identical in shape, with differences only in the number of side windows and rear markings. Between the 2012 and 2007 models of Caliber Wagon, there are only tiny year-model changes in the front and rear light groups. These discriminative clues are highly concentrated in a small area of the image. Once covered by Cutout or mixed with other pixels by Mixup, the key information is lost.
+
+This suggests a differentiation pattern. Mixup and Cutout help class pairs that differ mainly in global shape, but hurt class pairs that differ mainly in local details. The net gain in global accuracy comes from the fact that the first type contributes more overall.
+
+\subsection{PCA Dimension Distribution Analysis}
+
+PCA was also used to analyze another possible reason, which is whether data augmentation changed the dimension distribution of the feature space. The left panel of Figure~\ref{fig:pca-analysis} shows the PCA cumulative variance curves for each group, and the right panel shows the variance explained by each of the top 10 principal components.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{../../实验/figures/pca_variance_analysis.png}
+\caption{PCA analysis.}
+\label{fig:pca-analysis}
+\end{figure}
+
+The left panel shows that the curves of all Cutout groups almost completely overlap with Baseline, showing that Cutout did not change the variance structure of the feature space. The three curves of Mixup are clearly below Baseline: at 100 principal components, the cumulative variance of Baseline and Cutout groups is about 77\%, while Mixup ($\alpha = 0.1$) is about 70\%, Mixup ($\alpha = 0.4$) is about 69\%. This means the same number of principal components explains less variance in Mixup models, and information is more evenly spread across more dimensions.
+
+The right panel shows this more intuitively: the first principal component of Baseline and Cutout explains about 7\% of variance, while Mixup groups explain only about 4\%. This more isotropic distribution is consistent with the increase in ICC. When information is evenly spread across more dimensions, the Euclidean distance between same-class samples accumulates across more directions, thus pushing up ICC.
+
+This observation also helps explain why Mixup worsens ICC and FDR and other global metrics, but classification performance is actually better. More uniform dimensions may allow the classifier to use richer feature combinations for judgment, even though the intra-class compactness on each individual dimension is not as good as Baseline.
+
+\subsection{Training Dynamics Observation}
+
+\Needspace{14\baselineskip}
+Table~\ref{tab:training-dynamics} summarizes the key numbers at the end of training.
+
+\begin{table}[H]
+\centering
+\caption{Key numbers at the end of training.}
+\label{tab:training-dynamics}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccc}
+\hline
+Experiment Group & Training Loss & Training Accuracy (\%) & Test Loss & Test Accuracy (\%) \\
+\hline
+Baseline & 0.093 & 97.53 & 0.392 & 89.63 \\
+Cutout-32 & 0.098 & 97.29 & 0.400 & 89.78 \\
+Cutout-56 & 0.102 & 97.19 & 0.410 & 89.83 \\
+Cutout-112 & 0.111 & 96.77 & 0.415 & 89.99 \\
+Mixup ($\alpha=0.1$) & 0.449 & 90.95 & 0.349 & 90.45 \\
+Mixup ($\alpha=0.2$) & 0.582 & 87.77 & 0.338 & 90.91 \\
+Mixup ($\alpha=0.4$) & 0.910 & 79.36 & 0.435 & 90.81 \\
+\hline
+\end{tabular}%
+}
+\end{table}
+
+Figure~\ref{fig:training-dynamics} and Table~\ref{tab:training-dynamics} show that all Cutout groups behave much like Baseline during training. Mixup is different. As $\alpha$ increases, training loss rises from 0.449 to 0.910, while training accuracy drops from 90.95\% to 79.36\%. This does not mean training failed. It means the training task became harder because the inputs and labels were mixed. On the test set, Mixup ($\alpha = 0.2$) gives the lowest loss at 0.338 and the highest accuracy. This suggests better probability calibration, even though ICC still worsens.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.4\textheight,keepaspectratio]{../../实验/figures/training_dynamics.png}
+\caption{Training dynamics chart.}
+\label{fig:training-dynamics}
+\end{figure}
+
+\subsection{Returning to the Research Question}
+
+This section returns to the research question and summarizes what the previous analyses show.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.6cm and 0.5cm,
+    every node/.style={font=\footnotesize},
+    box/.style={
+        rectangle, rounded corners=4pt,
+        draw=black!60, fill=blue!10,
+        text width=2.3cm, align=center,
+        minimum height=0.82cm,
+        inner sep=4pt
+    },
+    paradoxbox/.style={
+        rectangle, rounded corners=4pt,
+        draw=orange!70, fill=orange!12,
+        text width=2.3cm, align=center,
+        minimum height=0.82cm,
+        inner sep=4pt,
+        font=\footnotesize
+    },
+    resultbox/.style={
+        rectangle, rounded corners=4pt,
+        draw=black!60, fill=blue!15,
+        text width=3.2cm, align=center,
+        minimum height=0.82cm,
+        inner sep=4pt,
+        font=\footnotesize
+    },
+    arr/.style={-{Stealth[length=3mm]}, thick, draw=black!70}
+]
+
+\node[box] (gm)  {Global Metrics\\{\scriptsize FDR$\downarrow$ but}\\{\scriptsize Accuracy$\uparrow$}};
+\node[paradoxbox, right=of gm] (px)  {Paradox\\Identified};
+\node[box, right=of px]        (pa)  {Per-class\\Analysis};
+\node[box, right=of pa]        (cp)  {Confusion Pair\\Investigation};
+\node[resultbox, right=of cp]  (dp)  {Differentiation Pattern:\\{\scriptsize Shape-based pairs $\uparrow$}\\{\scriptsize Detail-based pairs $\downarrow$}};
+
+\draw[arr] (gm) -- (px);
+\draw[arr] (px) -- (pa);
+\draw[arr] (pa) -- (cp);
+\draw[arr] (cp) -- (dp);
+
+\end{tikzpicture}%
+}
+\caption{Analysis finding chain}
+\label{fig:analysis-chain}
+\end{figure}
+
+This result can now be explained more clearly by returning to the core question: how did Cutout and Mixup change the features of the fine-grained classification model, and is this change helpful for classification?
+
+At the global level, Cutout barely changes the feature space structure under light and medium occlusion, and only worsens it under heavy occlusion, where ICC increases by 1.89\% and ICS decreases by 3.50\%. Mixup significantly increases intra-class dispersion at all levels, with ICC rising by 17.19\% to 24.48\%, but has limited impact on inter-class distance. At the same time, the best-performing setting, Mixup ($\alpha = 0.2$), still achieves an accuracy higher by 1.43\% than Baseline. PCA analysis further shows that Mixup spreads feature information more evenly across more dimensions, making the feature space more isotropic.
+
+Per-class analysis and dimensionality reduction visualization revealed a key differentiation pattern: for class pairs that rely on global shape differences to distinguish, Mixup and Cutout reduced confusion. For class pairs that rely on local fine details to distinguish, confusion was increased. Under Mixup ($\alpha = 0.2$), Chevrolet Corvette Convertible 2012 improves by 12.0\%, while Dodge Caliber Wagon 2007 drops by 6.3\%. The net improvement in global accuracy comes from the benefit of the former being greater than the loss of the latter.
+
+This finding echoes the smoothness versus sensitivity tradeoff discussed in Chapter 2. The smoothing effect introduced by data augmentation may be positive on global shape difference type class pairs and negative on local detail difference type class pairs. This situation can indeed be observed to some extent in the experiment data.
+
+It should be acknowledged that relying only on numerical changes in confusion matrices and experiential descriptions of visual differences between car models is not sufficient to fully confirm the above difference-degree-based explanation framework at the causal level. Other factors, such as differences in training sample counts across categories and shooting angle distributions, may also affect the results. Therefore, the above analysis should be understood as a reasonable inference based on data, not a strict causal conclusion.
+
+\subsection{Comparison with Mixup Feature Structure Research}
+
+Besides the original Mixup study~\cite{zhangMixupEmpiricalRisk2018}, two recent studies also investigated how Mixup affects learned feature representations. One approached the problem from theory~\cite{zouBenefitsMixupFeature2023}, and the other approached it from geometry~\cite{fisherPushingBoundariesMixups2024}. Table~\ref{tab:comparison} compares the key aspects across these studies and the present work.
+
+\begin{table}[H]
+\centering
+\caption{Comparison of Mixup feature-level studies.}
+\label{tab:comparison}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{l p{3cm} p{3cm} p{3cm} p{3cm}}
+\hline
+\textbf{Aspect} & \textbf{Original Mixup (2018)} & \textbf{Theory Study (2023)} & \textbf{Geometry Study (2024)} & \textbf{This study} \\
+\hline
+Dataset & CIFAR-10/100, ImageNet & Synthetic + CIFAR-10 & CIFAR-10/100, FashionMNIST & Stanford Cars (49 classes) \\
+Task type & Coarse-grained & Theoretical + coarse & Coarse-grained & Fine-grained \\
+Focus & Empirical risk \& generalisation & Feature learning theory & Neural Collapse geometry & Feature space metrics \\
+Key finding & Smooths decision boundaries & Helps learn rare features that standard training misses & Features form channel structures along simplex ETF & Increases dispersion globally but effects diverge per class \\
+Analysis approach & Accuracy \& loss curves & Mathematical proof + verification & Geometric projection \& theory & ICC, ICS, FDR, PaCMAP, PCA, per-class \\
+\hline
+\end{tabular}%
+}
+\end{table}
+
+A recent theoretical study~\cite{zouBenefitsMixupFeature2023} used a feature-noise data model to show that Mixup can learn rare features by mixing them with common features. It also showed that most of this benefit appears early in training. This fits the PCA result in this dissertation, where the first principal component variance drops from about 7\% to 4\%. But that study only verified coarse-grained tasks, so the mechanism may behave differently in fine-grained settings.
+
+A recent geometric study~\cite{fisherPushingBoundariesMixups2024} examined how Mixup changes the structure of last-layer activations under the Neural Collapse framework. Its experiments on CIFAR-10, CIFAR-100 and FashionMNIST found channel-like mixed-sample distributions near decision boundaries. This dissertation does not use the same framework, but the two studies still point to a related change in feature organisation.
+
+In intra-class structure, this dissertation observes that Mixup increases ICC by 17\% to 24\%, so same-class samples become more spread out in feature space. In probability calibration, Mixup ($\alpha = 0.2$) gives the lowest test loss and the highest accuracy. In dimension distribution, PCA shows that Mixup reduces the first principal component variance from about 7\% to about 4\%. These results point in the same general direction as the geometric study.
+
+However, that geometric study was still carried out in coarse-grained scenarios and did not include per-class analysis. The differentiation pattern observed here was therefore not discussed there. A likely reason is that coarse-grained tasks already have large inter-class differences, so the negative side of smoothing is harder to expose.
+
+Together, these studies show three different views of Mixup: empirical results, theory, and geometry. They all focus on coarse-grained tasks. This dissertation adds a fine-grained case, where smoothing can help some class pairs and hurt others.
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% Conclusion %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\chapter{Conclusion}
+
+\section{Summary}
+
+This dissertation studies the impact of Cutout and Mixup on the feature space of fine-grained classification models. The experiments are based on 49 American car model categories from the Stanford Cars dataset, using ResNet-50 as the backbone network, with 7 controlled experiment groups and 3 random seeds for a total of 21 independent training runs. After training, 2048-dimensional feature vectors are extracted, and the feature space structure is quantified through ICC, ICS, FDR and silhouette score, supplemented by PaCMAP and PCA for cross-validation.
+
+Experiments found that at the global level, Cutout only significantly changes the feature space structure under heavy occlusion, where intra-class compactness worsens by about 1.89\% and inter-class separability decreases by about 3.50\%, while Mixup greatly increases intra-class dispersion at all levels and makes the feature distribution more isotropic. Both augmentation methods worsen FDR at the global level, but classification accuracy actually improves, with Mixup ($\alpha = 0.2$) performing higher by 1.43\% than the baseline. Per-class analysis revealed the source of this paradox: class pairs that rely on global shape differences benefit, class pairs that rely on local fine details are harmed, and the net improvement in global accuracy comes from the asymmetric distribution of these two types in the dataset. This finding provides empirical reference for selectively using data augmentation in fine-grained classification.
+
+\section{Critical Evaluation of Achievements}
+
+Overall, this dissertation achieves its main goal of describing and quantifying how Cutout and Mixup change feature space structure.
+
+At the same time, the result should be viewed in context. Compared with the original Mixup study~\cite{zhangMixupEmpiricalRisk2018}, the experiment scale here is small, with 49 classes and about 2000 training images. Compared with recent work on Mixup and Neural Collapse~\cite{fisherPushingBoundariesMixups2024}, the theoretical depth is also limited. This dissertation shows what changed in feature space, but not the full mathematical mechanism behind it.
+
+Methodologically, one strength is the combination of quantitative metrics, dimensionality reduction, PCA, and per-class analysis. But only 3 repetitions per group limits statistical power, so some real effects may still have been missed.
+
+A more important limitation is that the current analysis remains mainly descriptive rather than strongly explanatory. Although the metrics and visualisations show that augmentation changes feature space structure, they do not isolate the mechanism behind these changes or rule out alternative explanations such as seed sensitivity, class-specific sample composition, or backbone bias. As a result, the dissertation can identify consistent patterns in this setting, but it cannot yet claim a general causal account of how Cutout and Mixup influence fine-grained representation learning.
+
+\section{Limitations and Future Work}
+
+The experiment results of this dissertation are based on a single dataset, so generalizability is limited. The effects of Cutout and Mixup may vary with different dataset characteristics and hyperparameter settings. In addition, only 3 repetitions per group are used, so some real effects may not have been detected.
+
+In experiment design, the classification framework based on confusion pair difference degree is currently based on experiential visual judgment. In the future, local attribution methods like Grad-CAM can be combined to try to find out the spatial distribution of discriminative information between category pairs, thus quantifying this metric.
+
+This may also bring a future research direction: future work could quantify the degree of inter-class confusion pair differences and adopt different data augmentation methods for categories with different types of differences, which may achieve better model performance.
+
+Extending the experiments to other fine-grained datasets and model architectures would help test how general these conclusions are.
+
+\section{Critical Reflection on the Project}
+
+Several parts of the project went well. The variable control was strict, the use of multiple random seeds improved reliability, and the contradiction between global metrics and accuracy led to a useful per-class analysis rather than being ignored.
+
+The main weakness is that the analysis framework was planned too narrowly at first. ICC and ICS were included from the start, but PaCMAP and PCA were only added later. If the full framework had been planned earlier, the experiment process would have been more efficient. Also, 3 repetitions per group is still low for statistical power. Increasing this to 5 would make the $t$-test results more reliable.
+
+Technically, the biggest gain was learning how to move from isolated metrics to a fuller analysis framework, and how to check numerical results against visual evidence.
+
+If this project were started again, two adjustments would be made. First, more analysis dimensions would be introduced in the experiment design stage, such as Grad-CAM local attribution and CKA similarity, instead of being added later. Second, two to three different fine-grained datasets would be used at the same time to test generalizability directly.
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%% Bibliography %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\bibliographystyle{IEEEtran}
+\bibliography{dissertation}
+
+\end{document}

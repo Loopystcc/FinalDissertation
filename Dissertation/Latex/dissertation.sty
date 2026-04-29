@@ -1,0 +1,91 @@
+% dissertation.sty	K. J. Turner, updated C. Shankland, P. Maier
+
+% This LaTeX style file sets up the environment for producing University of
+% Stirling CS Honours Project Dissertations
+
+\NeedsTeXFormat{LaTeX2e}
+
+\ProvidesPackage{dissertation}[2024/01/29 Stirling Computing Science Dissertation]
+
+% Used packages
+
+\RequirePackage{a4wide}
+\RequirePackage{graphic}
+\RequirePackage{intro}				% Introductory chapters
+%\RequirePackage{times}
+\RequirePackage{hyperref}
+
+\graphicspath{{figs/}}
+
+\renewcommand{\UrlFont}{\it}
+
+% Page layout
+
+% \renewcommand{\baselinestretch}{1.5}		% One-and-a-half line spacing
+
+% Skip half a line before a paragraph
+\setlength{\parskip}{0.5\baselineskip}          % Adapt to your liking
+
+% Don't indent the first line of a paragraph
+\setlength{\parindent}{0em}                     % Adapt to your liking
+
+% Commands
+
+\renewcommand{\bibname}{References}
+
+\newcommand{\bs}{$\backslash$}			% Backslash
+
+\newcommand{\placeholder}[1]{$\langle\textit{#1}\rangle$}
+
+% Title page
+
+\def\degree#1{\gdef\@degree{#1}}
+
+\def\wordcount#1{\gdef\@wordcount{#1}}
+
+\def\maketitle{
+  \begin{titlepage}
+    \let\footnotesize\small
+    \let\footnoterule\relax
+    \setcounter{page}{0}
+    \null
+    \begin{center}
+    {
+      \LARGE \bf
+      \@title \par
+    }
+    \vskip 2em
+    {
+      \Large \bf
+      \begin{tabular}[t]{c}
+      \@author
+      \end{tabular}\par
+    }
+    \vskip 2em
+    { \large \it \@date }
+    \vskip 2em
+    { \large \it \@wordcount~words }
+    \vskip 3em
+    \end{center} \par
+    \@thanks
+    \vfil
+    \begin{center}
+    {
+      \large \bf
+      Dissertation submitted in partial fulfilment for the degree of \\[1ex]
+      \@degree
+      \vskip 1.5em
+    }
+    { \large
+      Computing Science and Mathematics \\[1ex]
+      University of Stirling
+    }
+    \end{center} \par
+    \null
+  \end{titlepage}
+
+  \setcounter{footnote}{0}
+  \let\thanks\relax
+  \gdef\@thanks{}\gdef\@degree{}\gdef\@author{}\gdef\@title{}
+  \let\maketitle\relax
+}
